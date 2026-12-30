@@ -1,3 +1,4 @@
+// Convert one monthly team snapshot into dashboard totals, trends and report tables.
 import type { Customer, Profile } from "../field/api";
 import { dayLabel, shiftDay, timeLabel } from "../field/format";
 import { workTypes, states } from "../planning/tours";
@@ -27,9 +28,11 @@ export type Row = { cells: Cell[]; open?: string };
 export type Table = { headers: string[]; rows: Row[] };
 export const percent = (part: number, total: number) => total ? Math.round(part * 1000 / total) / 10 + "%" : "—";
 const avg = (n: number, days: number) => days ? (n / days).toFixed(2) : "—";
+// Each planned visit is credited once per rep, date and customer, even after repeat calls.
 const key = (v: Target) => v.ownerId + "/" + v.workDate + "/" + v.customerId;
 const date = (d: string) => dayLabel(d, { weekday: "short", day: "numeric", month: "short" });
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+// Sum integer paise and convert back to rupees once, avoiding accumulated rounding errors.
 const amount = (values: (number | null)[]) => sum(values.map(v => Math.round((v ?? 0) * 100))) / 100;
 
 export function summarize(source: Snapshot, members: Member[], month: string, today: string, self: string) {
@@ -52,6 +55,7 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
   const leave = claims.filter(c => c.kind === "LEAVE");
   const reportMap = new Map(source.days.map(d => [d.ownerId + "/" + d.workDate, d]));
   const planMap = new Map(plans.map(d => [d.ownerId + "/" + d.workDate, d]));
+  // The calendar looks up visits by day. Coverage uses the same calls grouped by customer.
   const byDay = new Map<string, typeof calls>();
   const byCustomer = new Map<string, typeof calls>();
   for (const call of calls) {
@@ -63,6 +67,30 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
     }
   }
 
+  // Index once per snapshot. Scanning every claim and target for every rep-day scales poorly.
+  const paise = new Map<string, number>();
+  for (const claim of expenses) {
+    const id = claim.ownerId + "/" + claim.startDate;
+    paise.set(id, (paise.get(id) ?? 0) + Math.round((claim.amount ?? 0) * 100));
+  }
+  const daysOff = new Set<string>();
+  for (const claim of leave) {
+    if (claim.status !== "APPROVED") continue;
+    for (const day of dates) {
+      if (claim.startDate <= day && day <= claim.endDate) daysOff.add(claim.ownerId + "/" + day);
+    }
+  }
+  const targetNames = new Map<string, (string | undefined)[]>();
+  const missedDays = new Set<string>();
+  for (const target of targets) {
+    const id = target.ownerId + "/" + target.workDate;
+    const names = targetNames.get(id) ?? [];
+    names.push(directory.get(target.ownerId + "/" + target.customerId)?.name);
+    targetNames.set(id, names);
+    if (!actual.has(key(target))) missedDays.add(id);
+  }
+
+  // A report can exist on a normally unscheduled Sunday. Keep it in the denominator.
   const calendar = dates.flatMap(day => members.flatMap(member => {
     const id = member.username + "/" + day;
     const plan = planMap.get(id);
@@ -70,13 +98,13 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
     if (day < member.joinedOn && !plan && !report) return [];
     const visits = byDay.get(id) ?? [];
     const doctors = visits.filter(c => c.customer.kind === "DOCTOR").length;
-    const away = leave.some(c => c.ownerId === member.username && c.status === "APPROVED" && day >= c.startDate && day <= c.endDate);
+    const away = daysOff.has(id);
     const holiday = plan?.workType === "HOLIDAY" || (!plan && new Date(day).getUTCDay() === 0);
     const due = day <= today && !away && (!holiday || !!report);
     const status = report ? report.submitted ? "Submitted" : "Draft" : away ? "Leave" :
       holiday ? "Holiday" : due ? "Missing" : "Upcoming";
     return [{ day, member, plan, report, due, status, doctors, chemists: visits.length - doctors, visits,
-      expense: amount(expenses.filter(c => c.startDate === day && c.ownerId === member.username).map(c => c.amount)) }];
+      expense: (paise.get(id) ?? 0) / 100 }];
   }));
   const trendRows = source.trends.filter(allowed);
   const trends = Array.from({ length: 12 }, (_, i) => {
@@ -102,7 +130,7 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
   const expenseTotal = amount(expenses.map(c => c.amount));
   const approved = amount(expenses.filter(c => c.status === "APPROVED").map(c => c.amount));
   const deviations = calendar.filter(d => d.plan && d.report && (d.plan.workType !== d.report.workType ||
-    targets.some(t => t.ownerId === d.member.username && t.workDate === d.day && !actual.has(key(t))))).length;
+    missedDays.has(d.member.username + "/" + d.day))).length;
   const daily = dates.map(day => {
     const rows = calendar.filter(d => d.day === day);
     return { day, doctors: sum(rows.map(d => d.doctors)), chemists: sum(rows.map(d => d.chemists)) };
@@ -134,6 +162,7 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
   const name = (item: Owned) => staff.get(item.ownerId)!.displayName;
   const open = (id: string, day: string) => id === self && day <= today ? day : undefined;
 
+  // Exports and on-screen rows use the same table builder, including the active filters.
   function table(view: View, selected: string): Table {
     switch (view) {
       case "Dashboard":
@@ -160,8 +189,7 @@ export function summarize(source: Snapshot, members: Member[], month: string, to
       case "Tour plan report":
         return { headers: ["Date", "Employee", "Work type", "Town", "Joint work", "Planned customers", "Status"],
           rows: plans.map(p => ({ cells: [p.workDate, name(p), workTypes[p.workType], p.town || "—", p.jointWith || "—",
-            targets.filter(t => t.ownerId === p.ownerId && t.workDate === p.workDate)
-              .map(t => directory.get(t.ownerId + "/" + t.customerId)?.name).join(", ") || "—", states[p.status]] })) };
+            targetNames.get(p.ownerId + "/" + p.workDate)?.join(", ") || "—", states[p.status]] })) };
       case "Weekly by territory": {
         const rows: Row[] = [];
         for (const hq of new Set(members.map(m => m.territory))) {
