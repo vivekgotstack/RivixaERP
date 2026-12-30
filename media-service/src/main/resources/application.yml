@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: rivixa-media
+  servlet:
+    multipart:
+      enabled: false
+
+server:
+  address: 127.0.0.1
+  port: ${RIVIXA_MEDIA_PORT:8220}
+  tomcat:
+    threads:
+      max: 12
+      min-spare: 2
+    connection-timeout: 5s
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

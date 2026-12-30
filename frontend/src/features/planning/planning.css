@@ -1,0 +1,27 @@
+.tour-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(232px, 1fr); gap: 24px; padding: 0 26px 26px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; align-content: start; }
+.month-grid > span { color: var(--muted); text-align: center; font-size: 12px; padding-block: 6px; }
+.month-grid button { display: grid; justify-items: center; align-content: center; gap: 3px; border-radius: 10px; background: var(--paper); min-height: 58px; font-weight: 550; }
+.month-grid button:hover { background: var(--tint); }
+.month-grid button[aria-current] { box-shadow: inset 0 0 0 2px #4db49a; }
+.month-grid button[aria-pressed=true] { background: var(--blue); color: white; }
+.month-grid button span { width: 6px; height: 6px; overflow: hidden; color: transparent; border-radius: 50%; background: #32bc91; }
+.month-grid button span[data-work="OFFICE"] { background: #8795d8; }
+.month-grid button span[data-work="HOLIDAY"] { background: #efad58; }
+.tour-day { display: grid; gap: 16px; align-content: start; min-width: 0; padding: 18px; background: var(--paper); border-radius: 14px; overflow-wrap: anywhere; }
+.tour-day form { min-width: 0; }
+.tour-day fieldset { min-width: 0; }
+.open-day { display: inline-flex; gap: 6px; align-items: center; color: var(--blue); font-weight: 600; min-height: 36px; }
+.review, .review-note { padding: 16px 26px; overflow-wrap: anywhere; }
+.review-note { background: var(--paper); margin: 0 26px 16px; border-radius: 10px; }
+.review { border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.review h3 { font-size: 16px; font-weight: 650; }
+.review-row { border-bottom: 1px solid var(--line); padding-block: 6px; display: grid; gap: 12px; grid-template-columns: 100px 1fr; }
+.review-row time { color: var(--muted); }
+@media (max-width: 760px) {
+  .tour-layout { grid-template-columns: minmax(0, 1fr); padding: 0 14px 14px; gap: 14px; }
+  .month-grid { gap: 3px; }
+  .month-grid button { min-height: 45px; }
+  .review { padding: 16px; }
+  .review-note { padding: 12px; margin: 0 14px 14px; }
+}

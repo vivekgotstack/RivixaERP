@@ -1,0 +1,19 @@
+name: rivixa-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: rivixa
+      POSTGRES_USER: rivixa
+      POSTGRES_PASSWORD: ${RIVIXA_DB_PASSWORD:-rivixa-local-only}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - rivixa-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rivixa -d rivixa"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  rivixa-db:
