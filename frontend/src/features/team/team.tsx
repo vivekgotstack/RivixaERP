@@ -1,3 +1,4 @@
+// Display team notices, support conversations, presentation slides and the home summary.
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Megaphone, Plus, Trash2 } from "lucide-react";
@@ -13,14 +14,15 @@ const titles = {
 };
 type Kind = keyof typeof titles;
 type Post = { id: number; author: string; displayName: string; title: string; body: string; createdAt: string; reply: string | null };
-type Overview = { lastEntry: string | null; lastSubmission: string | null; nextPlan: keyof typeof states | null; pendingReviews: number };
+type Overview = { lastEntry: string | null; lastSubmission: string | null; nextPlan: keyof typeof states | null; pendingReviews: number; overdue: number; dueToday: number };
 const date = (s: string | null) => s ? dayLabel(s, { day: "numeric", month: "short", year: "numeric" }) : "None yet";
 const imageUrl = (post: Post) => "/api/team/aids/" + post.id;
 
-export function HomeSummary({ user, today, openMonth, inbox }: {
-  user: Profile; today: string; openMonth: (value: string) => void; inbox: () => void;
+export function HomeSummary({ user, today, followUps, openMonth, inbox }: {
+  user: Profile; today: string; followUps: () => void; openMonth: (value: string) => void; inbox: () => void;
 }) {
   const { data, fallback } = useRemote<Overview>("insights/overview");
+  // Starting on day one and adding 31 days always reaches the following month.
   const nextMonth = shiftDay(today.slice(0, 7) + "-01", 31).slice(0, 7) + "-01";
   return <section className="panel">
     <div className="panel-head"><h2>{user.displayName}</h2><span className="status done">{user.designation}</span></div>
@@ -29,6 +31,9 @@ export function HomeSummary({ user, today, openMonth, inbox }: {
       <div><dt>HQ</dt><dd>{user.territory}</dd></div>
       <div><dt>Manager</dt><dd>{user.managerName ?? "Unassigned"}</dd></div>
       {data && <>
+        <div><dt>Follow-ups</dt><dd><button className="link" onClick={followUps}>
+          {data.overdue} overdue · {data.dueToday} today <ArrowUpRight size={14} />
+        </button></dd></div>
         <div><dt>Last DCR entered</dt><dd>{date(data.lastEntry)}</dd></div>
         <div><dt>Last DCR submitted</dt><dd>{date(data.lastSubmission)}</dd></div>
         <div><dt>{dayLabel(nextMonth, { month: "long" })} tour plan</dt>
@@ -47,12 +52,14 @@ export function Team({ session, kind }: { session: Session; kind: Kind }) {
   const [slide, setSlide] = useState<number>();
   const action = useAction();
   const user = session.user!;
+  // A rep needs a manager for support. Only managers can publish slides and announcements.
   const canAdd = kind === "SUPPORT" ? user.hasManager : user.managesTeam;
   const [title, label] = titles[kind];
   const selected = slide === undefined ? undefined : data?.[slide];
 
   useEffect(() => {
     if (slide === undefined || !data) return;
+    // Enable slide navigation only while a presentation is open.
     function move(event: KeyboardEvent) {
       if (event.key === "ArrowLeft") setSlide(n => Math.max(0, (n ?? 0) - 1));
       if (event.key === "ArrowRight") setSlide(n => Math.min((data?.length ?? 1) - 1, (n ?? 0) + 1));

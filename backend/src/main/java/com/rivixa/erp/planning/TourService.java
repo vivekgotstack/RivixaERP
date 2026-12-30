@@ -1,5 +1,8 @@
+// Validate tour plans, save days and targets, and enforce manager approval rules.
 package com.rivixa.erp.planning;
 
+import com.rivixa.erp.directory.CustomerDirectory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -17,10 +20,16 @@ import org.springframework.web.server.ResponseStatusException;
 class TourService {
     private final JdbcClient db;
 
-    TourService(JdbcClient db) {
+    private final JdbcTemplate batch;
+    private final CustomerDirectory customers;
+
+    TourService(JdbcClient db, JdbcTemplate batch, CustomerDirectory customers) {
+        this.batch = batch;
+        this.customers = customers;
         this.db = db;
     }
 
+    // Left joins retain plans with no days and days with no customer targets.
     private static final String SELECT_PLAN = """
             select p.owner_id, e.display_name, p.month_start, p.version, p.status, p.feedback,
                    d.work_date, d.work_type, d.town, d.joint_with, t.customer_id
@@ -42,6 +51,7 @@ class TourService {
                 """).param(manager));
     }
 
+    // Turn the ordered join into one plan per employee and month, then one entry per day.
     private List<TourPlan> read(JdbcClient.StatementSpec query) {
         record Key(String owner, YearMonth month) {}
         var plans = new LinkedHashMap<Key, TourPlan>();
@@ -67,20 +77,24 @@ class TourService {
 
     @Transactional
     public TourPlan save(String owner, YearMonth month, TourController.Edit edit) {
+        // Detect repeated dates and duplicate targets before changing the stored plan.
         var dates = new HashSet<LocalDate>();
-        var allowed = new HashSet<>(db.sql("select id from customer where owner_id = ? and listed = true")
-                .param(owner).query(Long.class).list());
+        var targets = new HashSet<Long>();
         for (var day : edit.days()) {
             if (!month.equals(YearMonth.from(day.date())) || !dates.add(day.date())) {
                 throw invalid("Use each date in the selected month only once.");
             }
-            if (!allowed.containsAll(day.customerIds()) || new HashSet<>(day.customerIds()).size() != day.customerIds().size()) {
+            targets.addAll(day.customerIds());
+            if (new HashSet<>(day.customerIds()).size() != day.customerIds().size()) {
                 throw invalid("Choose each listed customer from your directory once per day.");
             }
             if (day.workType() == TourPlan.WorkType.FIELD ? day.town().isBlank()
                     : !day.town().isEmpty() || !day.jointWith().isEmpty() || !day.customerIds().isEmpty()) {
                 throw invalid("A town is required for field days. Leave travel details empty on other days.");
             }
+        }
+        if (!customers.ownsAll(owner, targets, true)) {
+            throw invalid("Choose listed customers from your directory.");
         }
         if (edit.submit()) {
             if (dates.isEmpty()) throw invalid("Plan at least one day before submitting.");
@@ -92,6 +106,7 @@ class TourService {
 
         var start = month.atDay(1);
         String status = edit.submit() ? "SUBMITTED" : "DRAFT";
+        // Version zero creates a plan. Only drafts and returned plans accept later edits.
         if (edit.version() == 0) {
             try {
                 db.sql("""
@@ -111,16 +126,20 @@ class TourService {
             if (updated != 1) throw stalePlan();
             db.sql("delete from tour_day where owner_id = ? and month_start = ?").params(owner, start).update();
         }
-        for (var day : edit.days()) {
-            db.sql("""
+        // Each target references its day. Batch all parent rows before sending any child rows.
+        if (!edit.days().isEmpty()) {
+            batch.batchUpdate("""
                     insert into tour_day(owner_id, month_start, work_date, work_type, town, joint_with)
                     values (?, ?, ?, ?, ?, ?)
-                    """).params(owner, start, day.date(), day.workType().name(), day.town().strip(),
-                            day.jointWith().strip()).update();
-            for (long customer : day.customerIds()) {
-                db.sql("insert into tour_target(owner_id, work_date, customer_id) values (?, ?, ?)")
-                        .params(owner, day.date(), customer).update();
+                    """, edit.days().stream().map(day -> new Object[]{owner, start, day.date(),
+                            day.workType().name(), day.town().strip(), day.jointWith().strip()}).toList());
+        }
+        if (!targets.isEmpty()) {
+            var rows = new ArrayList<Object[]>();
+            for (var day : edit.days()) {
+                for (long id : day.customerIds()) rows.add(new Object[]{owner, day.date(), id});
             }
+            batch.batchUpdate("insert into tour_target(owner_id, work_date, customer_id) values (?, ?, ?)", rows);
         }
         return plan(owner, month);
     }

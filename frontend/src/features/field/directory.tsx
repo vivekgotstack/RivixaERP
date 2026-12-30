@@ -1,5 +1,7 @@
+// Search the customer directory, add contacts and open visits or customer history.
 import { useState, type FormEvent } from "react";
-import { Plus, Search, Stethoscope, Store, UserPlus } from "lucide-react";
+import { VisitHistory } from "../followup/history";
+import { History, Plus, Search, Stethoscope, Store, UserPlus } from "lucide-react";
 import { send, type Customer } from "./api";
 import { dayLabel } from "./format";
 import { Modal, Tabs, useAction } from "./shared";
@@ -7,13 +9,16 @@ import { Modal, Tabs, useAction } from "./shared";
 const categories = ["All", "Listed doctors", "Unlisted doctors", "Chemists"] as const;
 const typeOf = (c: Customer) => c.kind === "CHEMIST" ? "Chemists" : c.listed ? "Listed doctors" : "Unlisted doctors";
 
-export function Directory({ customers, csrf, day, onAdd, onVisit }: {
+export function Directory({ customers, csrf, day, onAdd, onVisit, openDay }: {
+  openDay: (day: string) => void;
   customers: Customer[]; csrf: string; day: string; onAdd: (c: Customer) => void; onVisit?: (id: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<typeof categories[number]>("All");
+  const [history, setHistory] = useState<Customer>();
   const [adding, setAdding] = useState(false);
   const action = useAction();
+  // Use the directory already loaded by the workspace so typing never sends a network request.
   const filtered = customers.filter(c => (filter === "All" || typeOf(c) === filter) &&
     [c.name, c.locality, c.kind, c.segment].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -26,6 +31,7 @@ export function Directory({ customers, csrf, day, onAdd, onVisit }: {
         name: form.get("name"), locality: form.get("locality"), segment: form.get("segment"),
         listed: type !== "Unlisted doctors", kind: type === "Chemists" ? "CHEMIST" : "DOCTOR",
       });
+      // Update the shared list and keep the newly added customer in view.
       onAdd(created);
       setAdding(false);
       setQuery(created.name);
@@ -56,9 +62,12 @@ export function Directory({ customers, csrf, day, onAdd, onVisit }: {
         <div className="grow min-w-0"><strong>{customer.name}</strong>
           <small>{typeOf(customer).slice(0, -1)} · {customer.locality} · {customer.segment}</small>
         </div>
+        <button className="icon-btn" onClick={() => setHistory(customer)} title="Visit history"
+          aria-label={"Visit history for " + customer.name}><History size={17} /></button>
         {onVisit && <button className="secondary" onClick={() => onVisit(customer.id)}><Plus size={16} />Log visit</button>}
       </div>
     ))}
+    {history && <VisitHistory customer={history} openDay={openDay} close={() => setHistory(undefined)} />}
     {adding && <Modal title="Add customer" close={() => setAdding(false)} busy={action.busy}>
       <form onSubmit={add}>
         <label className="field">Customer type<select name="type" defaultValue={filter === "All" ? "Listed doctors" : filter}>

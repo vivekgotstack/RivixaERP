@@ -2,6 +2,31 @@
 
 A medical field workspace built with Next.js, Spring Boot and PostgreSQL. The ERP owns employee accounts, reporting, approvals and stored slides. A second Spring Boot application handles image validation and preview generation.
 
+[Open the live demo](https://rivixa-erp.vercel.app/) · [Build checks](https://github.com/vivekgotstack/RivixaERP/actions/workflows/verify.yml)
+
+The demo has shared, fictional accounts. Do not enter real information. The API may need a minute to wake up. Restarts reset the demo.
+
+## Try the field workflow
+
+1. Choose **Medical rep** and sign in with the prefilled password. Open **Follow-ups** to see a late task, one due today and an upcoming one. Select a customer name for their visit history.
+2. Reschedule a task or complete it. Open **Completed** to undo a completion. The original submitted visit keeps its original date and notes.
+3. On **My day**, log a visit. Optionally select **Add follow-up**, write the next step and choose a date. The task appears when you submit the daily report. Submitting locks that day for everyone using this demo account.
+4. Sign in as **Manager** to review claims and compare your team's coverage on **Dashboard**.
+
+## How a visit becomes a follow-up
+
+- [ReportDialog](frontend/src/features/field/report-dialog.tsx) collects the next step. [Workspace](frontend/src/features/field/workspace.tsx) keeps the latest report version, and [api.ts](frontend/src/features/field/api.ts) sends it with the CSRF token.
+- [ReportService](backend/src/main/java/com/rivixa/erp/reporting/ReportService.java) checks customer ownership, approved leave and the draft version. [VisitChanges](backend/src/main/java/com/rivixa/erp/reporting/VisitChanges.java) compares customer and time keys. Changing one note in a 100-visit draft now updates one visit row. The previous implementation deleted 100 rows and inserted 100 again.
+- On submission, a synchronous Spring event invokes [FollowUpService](backend/src/main/java/com/rivixa/erp/followup/FollowUpService.java) inside the report transaction. Both writes commit together. The database allows one task per visit. A stale edit returns HTTP 409.
+- [Visit history](frontend/src/features/followup/history.tsx) reads ten submitted visits per page. A date and time cursor distinguishes multiple visits on the same day.
+- [FollowUpApiTest](backend/src/test/java/com/rivixa/erp/FollowUpApiTest.java) covers ownership, page boundaries and stale updates. [VisitChangesTest](backend/src/test/java/com/rivixa/erp/reporting/VisitChangesTest.java) checks the write counts at the report limit.
+
+## Reproduce the report benchmark
+
+After installing frontend dependencies, run `npm --prefix frontend run bench:reports`. It uses the actual [summary function](frontend/src/features/insights/summary.ts) and a fixed, synthetic month for 60 reps with 12,000 visits. It checks totals and prints a checksum across every report table.
+
+On one local Node 24.19 run, median calculation time fell from **247.3 ms to 55.2 ms** across 11 samples after three warmups. Both versions produced the same checksum. Indexing expenses, approved leave and planned visits by rep and day removed repeated scans. This measures in-memory calculations only. It excludes network, database and rendering time. Timing varies by machine.
+
 ## Run on Windows
 
 Use a JDK that supports Java 21 and Node 24. From the project root in PowerShell, run
@@ -51,7 +76,7 @@ Use a Docker web service on Render with root `backend`, Dockerfile path `./Docke
 ## Where to change things
 
 - `backend/src/main/java/com/rivixa/erp/identity` handles login, team assignment and account access. Changing access or passwords invalidates older sessions on their next API request.
-- `directory`, `reporting` and `planning` own customers, DCRs and tours. `requests` owns leave and expenses. Managers review direct reports. A stale version returns HTTP 409 and a stale batch rolls back together.
+- `directory`, `reporting`, `followup` and `planning` own customers, DCRs, follow-ups and tours. `requests` owns leave and expenses. Managers review direct reports. A stale version returns HTTP 409 and a stale batch rolls back together.
 - `insights` reads a monthly snapshot for the signed-in employee and up to two reporting levels. `frontend/src/features/insights/summary.ts` calculates metrics and report rows. Exported CSV includes the currently filtered rows. Field averages count drafts. Planned visits match once per customer and date. The pending queue excludes approved leave, holidays and unscheduled Sundays. Dates follow Asia/Kolkata.
 - `team` serves bulletins, visual aids and support tickets. `media-service` contains only the stateless processor. In the web app, `frontend/src/features/field/workspace.tsx` connects all feature screens. **Sync** refreshes saved server data and requires a connection.
 

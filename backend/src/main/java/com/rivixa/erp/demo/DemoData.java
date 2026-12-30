@@ -1,5 +1,8 @@
+// Populate an empty development database with a fictional team, customers and visits.
 package com.rivixa.erp.demo;
 
+import com.rivixa.erp.reporting.ReportSubmitted;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -14,13 +17,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Fictional accounts and visits for local development. */
 @Component
+// Production bootstraps a separate administrator in EmployeeController.
 @Profile({"demo", "local"})
 class DemoData implements ApplicationRunner {
     private final JdbcClient db;
     private final PasswordEncoder passwords;
     private final Clock clock;
 
-    DemoData(JdbcClient db, PasswordEncoder passwords, Clock clock) {
+    private final ApplicationEventPublisher events;
+
+    DemoData(JdbcClient db, PasswordEncoder passwords, Clock clock, ApplicationEventPublisher events) {
+        this.events = events;
         this.db = db;
         this.passwords = passwords;
         this.clock = clock;
@@ -29,6 +36,7 @@ class DemoData implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        // A restart must preserve any records already saved in the local PostgreSQL database.
         if (db.sql("select count(*) from employee").query(Long.class).single() != 0) return;
 
         db.sql("""
@@ -54,6 +62,7 @@ class DemoData implements ApplicationRunner {
                 ('manager', 'Metro Pharmacy', 'CHEMIST', 'Lucknow')
                 """).update();
 
+        // Build the sample week relative to today so the dashboard stays useful.
         var today = LocalDate.now(clock);
         db.sql("update employee set joined_on = ?").param(today.minusDays(10)).update();
         db.sql("update employee set designation = 'ASM', administrator = true where username = 'manager'").update();
@@ -81,15 +90,24 @@ class DemoData implements ApplicationRunner {
         }
         String[] notes = {"Left product literature", "Reviewed stock availability",
                 "Follow up next week", "Discussed the new visual aid"};
+        // Two days ago the rep promised three next steps. Include each urgency on a fresh demo.
+        String[] tasks = {"Send the requested product brochure", "Confirm shelf availability",
+                "Arrange a joint visit with the area manager"};
         int[] counts = {4, 6, 5, 7, 3, 6, 5};
         for (int i = 0; i < counts.length; i++) {
             LocalDate day = today.minusDays(i);
             OffsetDateTime submitted = i == 0 ? null : day.atTime(18, 0).atZone(clock.getZone()).toOffsetDateTime();
             db.sql("insert into daily_report(owner_id,work_date,version,submitted_at) values ('demo', ?, 1, ?)").param(day).param(submitted).update();
             for (int n = 0; n < counts[i]; n++) {
-                db.sql("insert into visit values ('demo', ?, ?, ?, ?)")
-                        .params(day, ids.get(n), LocalTime.of(9, 15).plusMinutes(55L * n), i == 0 ? notes[n] : "").update();
+                boolean scheduled = i == 2 && n < tasks.length;
+                String note = scheduled ? tasks[n] : i == 0 ? notes[n] : "";
+                db.sql("""
+                        insert into visit(owner_id, work_date, customer_id, visit_time, notes, follow_up_on)
+                        values ('demo', ?, ?, ?, ?, ?)
+                        """).params(day, ids.get(n), LocalTime.of(9, 15).plusMinutes(55L * n), note)
+                        .param(scheduled ? today.plusDays(n * n - 1L) : null).update();
             }
+            if (i == 2) events.publishEvent(new ReportSubmitted("demo", day));
         }
     }
 }

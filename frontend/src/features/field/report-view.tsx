@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+// Display the selected report, daily totals, seven-day chart and tour shortcut.
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, CloudCheck,
   MapPin, Route, Send, Stethoscope, Store, UsersRound,
@@ -19,16 +20,20 @@ type Props = {
   busy: boolean;
 };
 
-function counts(report: Report | undefined, customers: Customer[]) {
+function counts(report: Report | undefined, doctors: Set<number>) {
   const visits = report?.visits ?? [];
-  const doctors = new Set(customers.filter(c => c.kind === "DOCTOR").map(c => c.id));
   const calls = visits.filter(v => doctors.has(v.customerId)).length;
   const reached = new Set(visits.map(v => v.customerId)).size;
   return { total: visits.length, doctors: calls, chemists: visits.length - calls, reached };
 }
 
+// Reuse the same directory lookup for every day of the weekly chart.
+function useDoctorIds(customers: Customer[]) {
+  return useMemo(() => new Set(customers.filter(c => c.kind === "DOCTOR").map(c => c.id)), [customers]);
+}
+
 export function Metrics({ report, customers }: { report: Report; customers: Customer[] }) {
-  const { total, doctors, chemists, reached } = counts(report, customers);
+  const { total, doctors, chemists, reached } = counts(report, useDoctorIds(customers));
   const metrics = [
     { label: "Total visits", value: total, icon: ClipboardList },
     { label: "Doctor calls", value: doctors, icon: Stethoscope },
@@ -48,6 +53,7 @@ export function Metrics({ report, customers }: { report: Report; customers: Cust
 export function ReportView({ report, data, onEdit, openDay, openPlan, changeType, busy }: Props) {
   const [filter, setFilter] = useState("All");
   const directory = new Map(data.customers.map(customer => [customer.id, customer]));
+  // Keep each visit’s original index while sorting the screen by most recent time.
   const visits = report.visits.map((visit, index) => ({
     visit, index, customer: directory.get(visit.customerId),
   })).sort((a, b) => b.visit.visitTime.localeCompare(a.visit.visitTime));
@@ -74,7 +80,8 @@ export function ReportView({ report, data, onEdit, openDay, openPlan, changeType
             <span className={`avatar ${customer?.kind}`}>{initials(customer?.name ?? "?")}</span>
             <span className="grow min-w-0">
               <strong>{customer?.name ?? "Unknown customer"}</strong>
-              <small>{customer?.locality}</small>
+              <small>{customer?.locality}{visit.followUpOn && " · Follow-up " +
+                dayLabel(visit.followUpOn, { month: "short", day: "numeric" })}</small>
             </span>
             <span className={`kind ${customer?.kind}`}>{customer?.kind === "DOCTOR" ? "Doctor" : "Chemist"}</span>
             <time>{timeLabel(visit.visitTime)}</time>
@@ -105,6 +112,7 @@ export function ReportView({ report, data, onEdit, openDay, openPlan, changeType
   );
 }
 
+// Load the selected day’s plan separately. A plan outage should not block visit entry.
 function TourSummary({ day, openPlan }: { day: string; openPlan: () => void }) {
   const [plan, setPlan] = useState<Plan | null>();
   useEffect(() => {
@@ -128,9 +136,10 @@ function TourSummary({ day, openPlan }: { day: string; openPlan: () => void }) {
 export function WeekChart({ reports, customers, day, openDay }: Data & {
   day: string; openDay: (date: string) => void;
 }) {
+  const doctorIds = useDoctorIds(customers);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = shiftDay(day, i - 6);
-    return { date, ...counts(reports.find(r => r.day === date), customers) };
+    return { date, ...counts(reports.find(r => r.day === date), doctorIds) };
   });
   const max = Math.max(1, ...days.map(d => d.total));
   return (

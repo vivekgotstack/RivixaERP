@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+// Connect navigation, the selected report date and the field data shared by multiple screens.
+import { useEffect, useRef, useState } from "react";
 import {
-  CalendarDays, CalendarOff, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, ContactRound,
+  CalendarDays, CalendarClock, CalendarOff, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, ContactRound,
   Headphones, Images, LayoutGrid, ListChecks, LogOut, MapPin, Megaphone, Menu, Plus, ReceiptText,
   RefreshCw, Route, UsersRound, X,
 } from "lucide-react";
@@ -15,11 +16,20 @@ import { Modal, useAction } from "./shared";
 import { TourPlanner } from "../planning/tour-planner";
 import { Inbox, Requests } from "../requests/requests";
 import { HomeSummary, Team } from "../team/team";
-import { Insights } from "../insights/insights";
+import dynamic from "next/dynamic";
+import { FollowUps } from "../followup/follow-ups";
+import "../followup/follow-ups.css";
 import "./workspace.css";
 
+// Keep analytics code out of the initial field screen. Load it on first use.
+const Insights = dynamic(() => import("../insights/insights").then(module => module.Insights), {
+  loading: () => <p className="empty" role="status">Opening reports…</p>,
+});
+
+// Each row supplies a menu label, icon and page description for both mobile and desktop.
 const sections = [
   ["My day", LayoutGrid, "Daily call report"],
+  ["Follow-ups", CalendarClock, "Next steps from your submitted visits"],
   ["Dashboard", ChartColumn, "Territory performance and customer coverage"],
   ["Customers", ContactRound, "Listed doctors, unlisted doctors and chemists"],
   ["Tour plan", Route, "Schedule visits, office days and holidays"],
@@ -39,6 +49,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
   const [section, setSection] = useState<Section>(user.managesTeam ? "Approvals" : "My day");
   const [day, setDay] = useState(session.today);
   const [planDay, setPlanDay] = useState(day);
+  const directory = useRef<Customer[] | null>(null);
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<Editor>();
@@ -48,6 +59,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
   const [synced, setSynced] = useState("");
   const action = useAction();
   const dated = section === "My day" || section === "Customers";
+  // Hide tools a rep cannot use. The API independently enforces the same access rules.
   const options = sections.filter(([name]) => (name !== "Approvals" || user.managesTeam) &&
     (name !== "Employees" || user.administrator));
   const report: Report = data?.reports.find(item => item.day === day)
@@ -57,8 +69,10 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    Promise.all([api.customers(signal), api.reports(day, signal)]).then(([customers, reports]) => {
+    // Changing dates only needs another week of reports. Sync clears the customer cache too.
+    Promise.all([directory.current ?? api.customers(signal), api.reports(day, signal)]).then(([customers, reports]) => {
       if (signal.aborted) return;
+      directory.current = customers;
       setData({ customers, reports });
       setSynced(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
     }).catch(cause => {
@@ -77,6 +91,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
     return () => { window.removeEventListener("keydown", escape); window.removeEventListener("beforeunload", beforeUnload); };
   }, []);
 
+  // Tour days can have unsaved edits even when a dialog is closed.
   function safeToLeave() {
     return !document.querySelector("[data-dirty]") || window.confirm("Discard unsaved changes to the tour day?");
   }
@@ -107,11 +122,13 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
     if (!safeToLeave()) return;
     setError("");
     action.clear();
+    directory.current = null;
     setSynced("");
     setData(undefined);
     setRefresh(value => value + 1);
   }
 
+  // Keep the returned version for the next save and preserve the other six days in the chart.
   async function save(visits: Visit[], submit: boolean, workType = report.workType) {
     if (!data) return;
     const saved = await api.save(session.csrf, { ...report, visits, workType }, submit);
@@ -191,6 +208,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
         <div key={section + refresh}>
           {!data && !error && (dated || section === "Tour plan") && <p role="status" className="muted">Loading field activity…</p>}
           {section === "Tour plan" && data && <TourPlanner session={session} selected={planDay} openDay={openDay} customers={data.customers} />}
+          {section === "Follow-ups" && <FollowUps session={session} openDay={openDay} />}
           {section === "Approvals" && user.managesTeam && <Inbox csrf={session.csrf} />}
           {section === "Expenses" && <Requests session={session} kind="EXPENSE" />}
           {section === "Leave" && <Requests session={session} kind="LEAVE" />}
@@ -198,8 +216,12 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
           {section === "Employees" && user.administrator && <Employees session={session} />}
           {section === "Support" && <Team session={session} kind="SUPPORT" />}
           {section === "Visual aids" && <Team session={session} kind="AID" />}
-          {data && section === "Customers" && <Directory csrf={session.csrf} customers={data.customers} day={day}
-            onAdd={c => setData({ ...data, customers: [...data.customers, c].sort((a, b) => a.name.localeCompare(b.name)) })}
+          {data && section === "Customers" && <Directory openDay={openDay} csrf={session.csrf} customers={data.customers} day={day}
+            onAdd={c => {
+              const customers = [...data.customers, c].sort((a, b) => a.name.localeCompare(b.name));
+              directory.current = customers;
+              setData({ ...data, customers });
+            }}
             onVisit={writable ? customerId => setEditor({ kind: "visit", customerId }) : undefined} />}
           {data && section === "My day" && <>
             <Metrics report={report} customers={data.customers} />
@@ -209,7 +231,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
             <div className="report-grid highlights">
               <Team session={session} kind="BULLETIN" />
               <HomeSummary key={day + "-" + report.version} today={session.today} user={user}
-                openMonth={value => navigate("Tour plan", value)} inbox={() => navigate("Approvals")} />
+                followUps={() => navigate("Follow-ups")} openMonth={value => navigate("Tour plan", value)} inbox={() => navigate("Approvals")} />
             </div>
           </>}
           {(section === "Reports" || section === "Dashboard") &&
@@ -218,7 +240,7 @@ export function Workspace({ session, user }: { session: Session; user: Profile }
         {password && <Modal title="Change password" close={() => setPassword(false)}>
           <PasswordForm session={session} />
         </Modal>}
-        {data && editor && <ReportDialog editor={editor} customers={data.customers} report={report}
+        {data && editor && <ReportDialog today={session.today} editor={editor} customers={data.customers} report={report}
           close={() => setEditor(undefined)} save={save} />}
       </main>
     </div>

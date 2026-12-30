@@ -1,7 +1,8 @@
+// Describe the shared API data and send all browser requests through the Next.js proxy.
 export type Profile = { administrator: boolean; mustChangePassword: boolean; username: string; division: string; designation: string; managerName: string | null; displayName: string; territory: string; hasManager: boolean; managesTeam: boolean };
 export type Session = { csrf: string; today: string; user: Profile | null; demo: boolean };
 export type Customer = { listed: boolean; segment: string; id: number; name: string; kind: "DOCTOR" | "CHEMIST"; locality: string };
-export type Visit = { customerId: number; visitTime: string; notes: string };
+export type Visit = { customerId: number; visitTime: string; notes: string; followUpOn?: string | null };
 export type Report = { workType: "FIELD" | "OFFICE"; day: string; version: number; submittedAt: string | null; visits: Visit[] };
 
 export class ApiError extends Error {
@@ -11,6 +12,7 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  // Respect both the network timeout and the component cancelling a stale request.
   const timeout = AbortSignal.timeout(15000);
   const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const response = await fetch(`/api/${path}`, { cache: "no-store", ...options, signal });
@@ -32,6 +34,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   return response.status === 204 ? undefined as T : response.json();
 }
 
+// Spring form login accepts URL-encoded fields. Other forms send JSON through send().
 const post = (path: string, csrf: string, body?: URLSearchParams) =>
   request<void>(path, { method: "POST", headers: { "X-CSRF-TOKEN": csrf }, body });
 
@@ -57,6 +60,7 @@ export function failureMessage(error: unknown) {
 
 export function send<T = void>(path: string, csrf: string, body?: unknown, method = "POST") {
   const headers = new Headers({ "X-CSRF-TOKEN": csrf });
+  // Let the browser supply the multipart boundary for image uploads.
   const upload = body instanceof FormData;
   if (!upload && body !== undefined) headers.set("Content-Type", "application/json");
   return request<T>(path, { method, headers, body: upload ? body : JSON.stringify(body) });

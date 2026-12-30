@@ -1,3 +1,4 @@
+// Read the small My day summary and the monthly data used by dashboard charts and exports.
 package com.rivixa.erp.insights;
 
 import java.math.BigDecimal;
@@ -28,8 +29,9 @@ class InsightsController {
         this.clock = clock;
     }
 
-    record Overview(LocalDate lastEntry, LocalDate lastSubmission, String nextPlan, int pendingReviews) {}
+    record Overview(LocalDate lastEntry, LocalDate lastSubmission, String nextPlan, int pendingReviews, int overdue, int dueToday) {}
 
+    // One query supplies the personal counters without downloading the whole team snapshot.
     @GetMapping("/overview")
     Overview overview(Principal principal) {
         String owner = principal.getName();
@@ -40,10 +42,12 @@ class InsightsController {
                   (select count(*) from field_request r join employee e on r.owner_id = e.username
                     where e.manager_id = :owner and r.status = 'SUBMITTED') +
                   (select count(*) from tour_plan p join employee e on p.owner_id = e.username
-                    where e.manager_id = :owner and p.status = 'SUBMITTED') as pending_reviews
+                    where e.manager_id = :owner and p.status = 'SUBMITTED') as pending_reviews,
+                  (select count(*) from follow_up where owner_id = :owner and completed_at is null and due_on < :today) as overdue,
+                  (select count(*) from follow_up where owner_id = :owner and completed_at is null and due_on = :today) as due_today
                 from daily_report where owner_id = :owner
                 """).param("owner", owner).param("month", YearMonth.now(clock).plusMonths(1).atDay(1))
-                .query(Overview.class).single();
+                .param("today", LocalDate.now(clock)).query(Overview.class).single();
     }
 
     record Member(String username, String displayName, String territory, String division, String designation, LocalDate joinedOn) {}
@@ -57,6 +61,7 @@ class InsightsController {
     record Snapshot(List<Member> members, List<Customer> customers, List<Day> days, List<Call> calls,
                     List<Plan> plans, List<Target> targets, List<Claim> claims, List<Trend> trends) {}
 
+    // Repeatable read keeps related totals consistent if a rep submits while the dashboard loads.
     @GetMapping("/{month}")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Snapshot month(Principal principal, @PathVariable YearMonth month) {
@@ -92,6 +97,7 @@ class InsightsController {
                   and (owner_id = :user or status in ('SUBMITTED','APPROVED')) order by start_date
                 """).param("owners", owners).param("startDate", month.atDay(1)).param("endDate", month.atEndOfMonth())
                 .param("user", principal.getName()).query(Claim.class).list();
+        // Group the prior twelve months in SQL so the browser only receives monthly counts.
         var trends = db.sql("""
                 select r.owner_id, extract(year from r.work_date), extract(month from r.work_date),
                        count(distinct r.work_date), sum(case when c.kind = 'DOCTOR' then 1 else 0 end),
