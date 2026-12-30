@@ -1,3 +1,4 @@
+// Keep tour plan types, status labels and authenticated API calls together.
 import { request } from "../field/api";
 
 export const workTypes = { FIELD: "Field work", OFFICE: "Office", HOLIDAY: "Holiday" };
@@ -14,6 +15,7 @@ export type Plan = {
   days: TourDay[];
 };
 
+// Each plan edit and review requires the CSRF token issued with this login.
 const headers = (csrf: string) => ({ "Content-Type": "application/json", "X-CSRF-TOKEN": csrf });
 
 export const tours = {

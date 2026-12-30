@@ -1,3 +1,4 @@
+// Give the browser the business date, CSRF token and current employee profile.
 package com.rivixa.erp.identity;
 
 import java.security.Principal;
@@ -26,6 +27,7 @@ class SessionController {
                    boolean administrator, boolean mustChangePassword) {}
     record Session(String csrf, LocalDate today, boolean demo, Profile user) {}
 
+    // The login screen needs a CSRF token even when there is no signed-in employee yet.
     @GetMapping("/api/session")
     Session session(Principal principal, CsrfToken csrf) {
         Profile profile = principal == null ? null : db.sql("""

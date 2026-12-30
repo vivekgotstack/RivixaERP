@@ -1,3 +1,4 @@
+// Apply leave and expense rules from draft creation through manager review.
 package com.rivixa.erp.requests;
 
 import java.math.BigDecimal;
@@ -26,6 +27,7 @@ class RequestService {
                 BigDecimal amount, String remarks, int version, String status, String feedback) {}
 
     List<Item> list(String user, boolean inbox) {
+        // The inbox is limited to direct reports. The personal view includes private drafts.
         String scope = inbox ? "e.manager_id = ? and r.status = 'SUBMITTED'" : "r.owner_id = ?";
         return db.sql("""
                 select r.id, e.display_name as rep_name, r.kind, r.category, r.start_date, r.end_date,
@@ -60,6 +62,7 @@ class RequestService {
         }
         if (edit.submit()) requireManager(owner);
         if (leave && edit.submit()) {
+            // Two ranges overlap if each starts on or before the other one ends.
             boolean overlap = db.sql("""
                     select count(*) from field_request where owner_id = ? and kind = 'LEAVE'
                     and status in ('SUBMITTED','APPROVED') and start_date <= ? and end_date >= ?
@@ -93,6 +96,7 @@ class RequestService {
     @Transactional
     public void submitExpenses(String owner, RequestController.Batch batch) {
         requireManager(owner);
+        // Each update must match its expected version. One stale row rolls the entire month back.
         var now = OffsetDateTime.now(clock);
         for (var row : batch.drafts()) {
             int changed = db.sql("""
@@ -121,6 +125,7 @@ class RequestService {
     @Transactional
     public void review(String manager, long id, RequestController.Decision decision) {
         if (!decision.approve() && decision.feedback().isBlank()) throw invalid("Enter a reason for the return.");
+        // Lock the employee and request together. An approved leave must never overlap a daily report.
         record Subject(String ownerId, String kind, LocalDate startDate, LocalDate endDate) {}
         var subject = db.sql("""
                 select r.owner_id, r.kind, r.start_date, r.end_date from employee e

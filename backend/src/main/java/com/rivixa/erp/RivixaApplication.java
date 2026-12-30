@@ -1,3 +1,4 @@
+// Starts the ERP API and supplies a common clock to the business modules.
 package com.rivixa.erp;
 
 import java.time.Clock;
@@ -12,6 +13,7 @@ public class RivixaApplication {
         SpringApplication.run(RivixaApplication.class, args);
     }
 
+    // Use India business dates even when the server runs in a different timezone.
     @Bean
     Clock businessClock() {
         return Clock.system(ZoneId.of("Asia/Kolkata"));

@@ -1,3 +1,4 @@
+// Verify admin provisioning, password changes and revocation of existing sessions.
 package com.rivixa.erp;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 class AccessApiTest {
     @Autowired MockMvc api;
 
+    // Use real login cookies here because mocking a user would skip session invalidation.
     private MockHttpSession login(String username, String password) throws Exception {
         var result = api.perform(post("/api/login").with(csrf()).param("username", username).param("password", password))
                 .andExpect(status().isNoContent()).andReturn();

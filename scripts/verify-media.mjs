@@ -10,6 +10,7 @@ const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java") 
 const token = randomBytes(32).toString("hex");
 const processes = new Set();
 
+// Let the OS allocate a port and wait for Spring to report the real URL.
 async function start(project, options = []) {
   const dir = join(project, "target");
   const jars = readdirSync(dir).filter(name => name.endsWith(".jar"));
@@ -51,6 +52,7 @@ try {
   const erp = await start("backend", ["--RIVIXA_MEDIA_URL=" + media.url]);
   let cookie = "";
   let csrf = "";
+  // Replay the same session cookie and CSRF exchange as the web client.
   async function api(path, body, expected = 200) {
     const response = await fetch(erp.url + "/api/" + path, {
       method: body ? "POST" : "GET", body, signal: AbortSignal.timeout(12000),
@@ -82,6 +84,7 @@ try {
   assert.equal(preview.headers.get("content-type"), "image/jpeg");
   assert.ok((await preview.arrayBuffer()).byteLength > 0);
   console.log("Authenticated upload and preview passed");
+  // The first upload must stay readable even when a later upload fails.
   await stop(media.child);
   await api("team/aids", slide(), 503);
   assert.equal((await library()).length, 1);

@@ -1,3 +1,4 @@
+// Run the image processor as a separate Spring Boot application with no database connection.
 package com.rivixa.media;
 
 import org.springframework.boot.SpringApplication;

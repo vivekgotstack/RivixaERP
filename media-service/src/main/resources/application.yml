@@ -1,7 +1,9 @@
+# Configure the standalone image processor and its resource limits.
 spring:
   application:
     name: rivixa-media
   servlet:
+    # The ERP forwards raw image bytes. No multipart parser or temporary upload files are needed.
     multipart:
       enabled: false
 

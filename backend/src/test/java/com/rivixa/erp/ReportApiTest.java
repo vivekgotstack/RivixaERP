@@ -1,3 +1,4 @@
+// Test login, data ownership and the daily report lifecycle through HTTP.
 package com.rivixa.erp;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -33,6 +34,7 @@ class ReportApiTest {
 
     @BeforeEach
     void prepare() {
+        // Use a day outside the seeded demo week so tests do not rewrite sample visits.
         day = LocalDate.now(clock).minusDays(12);
         db.sql("delete from visit where owner_id = 'demo' and work_date = ?").param(day).update();
         db.sql("delete from daily_report where owner_id = 'demo' and work_date = ?").param(day).update();
@@ -56,6 +58,7 @@ class ReportApiTest {
     @Test
     void loginSessionAndLogout() throws Exception {
         api.perform(get("/api/customers")).andExpect(status().isUnauthorized());
+        // The browser gets its login CSRF token from the public session endpoint.
         var anonymous = api.perform(get("/api/session")).andExpect(status().isOk()).andReturn();
         var browser = (MockHttpSession) anonymous.getRequest().getSession(false);
         String token = JsonPath.read(anonymous.getResponse().getContentAsString(), "$.csrf");

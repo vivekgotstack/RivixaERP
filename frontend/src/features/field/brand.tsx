@@ -1,5 +1,7 @@
+// Render the shared Rivixa logo and wordmark on the login screen and sidebar.
 import Image from "next/image";
 
+// The outer image has one accessible name. Its individual graphics are decorative.
 export function Brand() {
   return (
     <div className="brand" role="img" aria-label="Rivixa Lifesciences Pvt Ltd">

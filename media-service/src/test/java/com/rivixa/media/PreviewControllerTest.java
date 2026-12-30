@@ -1,3 +1,4 @@
+// Check service authentication, upload limits and proportional thumbnail generation.
 package com.rivixa.media;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,6 +24,7 @@ class PreviewControllerTest {
     @Autowired MockMvc api;
     @Autowired ObjectMapper mapper;
 
+    // Model the binary request sent by the ERP. The browser uses multipart only on the ERP side.
     private MockHttpServletRequestBuilder preview(byte[] bytes) {
         return post("/internal/v1/previews").contentType(MediaType.APPLICATION_OCTET_STREAM).content(bytes);
     }

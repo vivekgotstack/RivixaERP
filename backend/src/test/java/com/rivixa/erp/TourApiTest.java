@@ -1,3 +1,4 @@
+// Exercise tour planning and manager decisions through the secured endpoints.
 package com.rivixa.erp;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -25,6 +26,7 @@ class TourApiTest {
     @Autowired MockMvc api;
     @Autowired Clock clock;
 
+    // Build a repeatable field day and vary the version and submission flag across requests.
     private MockHttpServletRequestBuilder save(YearMonth month, int version, boolean submit) {
         return put("/api/tours/{month}", month).with(user("demo")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)

@@ -1,3 +1,4 @@
+// Manage expense and leave drafts, submission and the manager’s review inbox.
 import { useState, type FormEvent } from "react";
 import { CalendarDays, Check, Plus, ReceiptText, RefreshCw, Send, Trash2 } from "lucide-react";
 import { send, type Session } from "../field/api";
@@ -29,6 +30,7 @@ export function Requests({ session, kind }: { session: Session; kind: Kind }) {
   const leave = kind === "LEAVE";
   const title = leave ? "Apply for leave" : "Add expense";
   const entries = data?.filter(i => i.kind === kind && (leave || i.startDate.startsWith(month))) ?? [];
+  // Monthly submission includes all drafts in that month, independent of the display filter.
   const drafts = entries.filter(i => i.status === "DRAFT");
   const total = (items: Item[]) => money(items.reduce((n, i) => n + Math.round((i.amount ?? 0) * 100), 0) / 100);
   const visible = entries.filter(i => filter === "All" || states[i.status] === filter);
@@ -37,6 +39,7 @@ export function Requests({ session, kind }: { session: Session; kind: Kind }) {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    // The button used to submit the form decides between saving a draft and sending for review.
     const submit = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "submit";
     void action.run(async () => {
       await send("requests", session.csrf, {
@@ -52,6 +55,7 @@ export function Requests({ session, kind }: { session: Session; kind: Kind }) {
     });
   }
 
+  // Send the versions from the confirmation screen so stale claims fail together.
   function submitBatch() {
     void action.run(async () => {
       await send("requests/submit-expenses", session.csrf, { month, drafts: drafts.map(({ id, version }) => ({ id, version })) });
@@ -148,6 +152,7 @@ export function Requests({ session, kind }: { session: Session; kind: Kind }) {
 }
 
 const queues = ["Tour plans", "Leave", "Expenses"] as const;
+// Route tour plan reviews to their calendar and show the other two queues here.
 export function Inbox({ csrf }: { csrf: string }) {
   const [queue, setQueue] = useState<typeof queues[number]>("Tour plans");
   const { data, reload, fallback } = useRemote<Item[]>("requests?inbox=true");

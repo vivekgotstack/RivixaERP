@@ -1,3 +1,4 @@
+// Connect the My day screen to weekly reports, visit edits and final submission.
 package com.rivixa.erp.reporting;
 
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ class ReportController {
         this.reports = reports;
     }
 
+    // Use one request for saving and submitting. Version zero is the first save for that date.
     record SaveReport(
             @NotNull @PositiveOrZero Integer version,
             @NotNull Boolean submit,
@@ -30,6 +32,7 @@ class ReportController {
         return reports.week(rep.getName(), ending);
     }
 
+    // Work type defaults to field work for clients that predate office reports.
     @PutMapping("/{day}")
     ReportService.Report save(Principal rep, @PathVariable LocalDate day, @Valid @RequestBody SaveReport request) {
         return reports.save(rep.getName(), day, request.version(), request.submit(), request.visits(),

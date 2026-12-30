@@ -1,3 +1,4 @@
+// Accept monthly plan edits and route manager reviews to TourService.
 package com.rivixa.erp.planning;
 
 import com.rivixa.erp.planning.TourPlan.Day;
@@ -18,6 +19,7 @@ class TourController {
         this.tours = tours;
     }
 
+    // Each save carries the complete month and the version the rep last opened.
     record Edit(@NotNull @PositiveOrZero Integer version, @NotNull Boolean submit,
                 @NotNull @Size(max = 31) List<@NotNull @Valid Day> days) {}
 
@@ -34,6 +36,7 @@ class TourController {
         return tours.save(user.getName(), month, edit);
     }
 
+    // A manager can see submissions from their own direct reports.
     @GetMapping("/pending")
     List<TourPlan> pending(Principal user) {
         return tours.pending(user.getName());

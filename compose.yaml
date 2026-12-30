@@ -1,3 +1,4 @@
+# Start just the optional local PostgreSQL database. The demo uses in-memory H2.
 name: rivixa-dev
 services:
   db:
@@ -6,6 +7,7 @@ services:
       POSTGRES_DB: rivixa
       POSTGRES_USER: rivixa
       POSTGRES_PASSWORD: ${RIVIXA_DB_PASSWORD:-rivixa-local-only}
+    # Limit connections to this machine and avoid the usual local PostgreSQL port.
     ports:
       - "127.0.0.1:55432:5432"
     volumes:

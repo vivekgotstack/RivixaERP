@@ -1,3 +1,4 @@
+// Provide reusable loading, action, dialog, tab and currency helpers for feature screens.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { failureMessage, request } from "./api";
@@ -5,6 +6,7 @@ import { failureMessage, request } from "./api";
 export function useRemote<T>(path: string) {
   const [revision, bump] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+  // Combine the query and reload number so an old response cannot appear under a new filter.
   const key = path + ":" + revision;
   useEffect(() => {
     const controller = new AbortController();
@@ -23,6 +25,7 @@ export function useRemote<T>(path: string) {
   return { data: current?.data, reload, fallback };
 }
 
+// Disable repeat clicks and translate request failures into messages the form can display.
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -43,6 +46,7 @@ export function Modal({ title, children, close, busy = false, wide = false }: {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = ref.current!;
+    // The native modal keeps keyboard focus inside the dialog and handles Escape.
     element.showModal();
     return () => element.close();
   }, []);

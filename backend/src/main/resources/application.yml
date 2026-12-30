@@ -1,3 +1,4 @@
+# Set ERP defaults for the database, sessions and the public health endpoint.
 spring:
   application:
     name: rivixa-erp
@@ -15,6 +16,7 @@ spring:
       fail-on-unknown-properties: true
 
 server:
+  # Local processes listen on this computer only. Docker overrides the address at runtime.
   address: 127.0.0.1
   port: 8180
   servlet:
@@ -40,6 +42,7 @@ management:
 spring:
   config:
     activate:
+      # Allow cookies over HTTP only during local development. The hosted image forces secure cookies.
       on-profile: "demo | local"
   datasource:
     password: ${RIVIXA_DB_PASSWORD:rivixa-local-only}

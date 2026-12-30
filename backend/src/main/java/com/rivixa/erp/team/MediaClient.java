@@ -1,3 +1,4 @@
+// Call the separate image processor without sharing database access or credentials with the browser.
 package com.rivixa.erp.team;
 
 import java.net.http.HttpClient;
@@ -24,6 +25,7 @@ class MediaClient {
                 @Value("${RIVIXA_MEDIA_URL:http://127.0.0.1:8220}") String url,
                 @Value("${RIVIXA_MEDIA_TOKEN:}") String token) {
         this.token = token;
+        // Bound network waits so a sleeping media service cannot tie up ERP request threads indefinitely.
         var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
         var factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(Duration.ofSeconds(6));
@@ -31,6 +33,7 @@ class MediaClient {
     }
 
     Preview prepare(byte[] bytes) {
+        // Uploads are optional. Other ERP features continue working without this service.
         if (token.isBlank()) throw unavailable();
         try {
             var preview = client.post().uri("/internal/v1/previews")
@@ -43,6 +46,7 @@ class MediaClient {
             }
             return preview;
         } catch (RestClientResponseException ex) {
+            // Keep invalid-file errors separate from temporary service failures.
             if (ex.getStatusCode().value() == 400 || ex.getStatusCode().value() == 413) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid PNG or JPEG up to 1 MB and 12 megapixels.");
             }

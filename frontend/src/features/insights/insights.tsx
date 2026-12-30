@@ -1,3 +1,4 @@
+// Display monthly analytics and export the filtered rows shown in the report.
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
 import { dayLabel, shiftDay } from "../field/format";
@@ -8,6 +9,7 @@ import { percent, summarize, views, type Snapshot, type Table, type View } from 
 function download(table: Table, name: string) {
   function quote(value: string | number) {
     const raw = String(value);
+    // Prevent spreadsheet software from interpreting user-entered values as formulas.
     const safe = /^[\s]*[=+@-]/.test(raw) ? "'" + raw : raw;
     return '"' + safe.replaceAll('"', '""') + '"';
   }
@@ -58,6 +60,7 @@ function ReportContent({ data, month, day, session, view, openDay, setView, chan
   const [selected, setSelected] = useState(day.startsWith(month) ? day : month + "-01");
   const divisionMembers = data.members.filter(m => !division || m.division === division);
   const candidates = divisionMembers.filter(m => !level || m.designation === level);
+  // Reuse the monthly calculation across report views until the data or team filters change.
   const stats = useMemo(() => summarize(data, data.members.filter(m =>
     (!division || m.division === division) && (!level || m.designation === level) && (!person || m.username === person)
   ), month, session.today, session.user!.username), [data, division, level, person, month, session]);
@@ -173,6 +176,7 @@ function Dashboard({ stats: s, setView, changeMonth }: { stats: Stats; setView: 
   </>;
 }
 
+// Apply the text filter before downloading so the CSV matches the visible rows.
 function ResultTable({ title, table, month, openDay }: { title: View; table: Table; month: string; openDay: Props["openDay"] }) {
   const [search, setSearch] = useState("");
   const rows = table.rows.filter(r => r.cells.join(" ").toLowerCase().includes(search.trim().toLowerCase()));

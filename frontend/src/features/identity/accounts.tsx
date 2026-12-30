@@ -1,3 +1,4 @@
+// Handle password changes and admin setup of employee accounts.
 import { useState, type FormEvent } from "react";
 import { KeyRound, Search, UserPlus } from "lucide-react";
 import { send, type Session } from "../field/api";
@@ -9,6 +10,7 @@ type Employee = {
   managerId: string | null; administrator: boolean; enabled: boolean; mustChangePassword: boolean; accessVersion: number;
 };
 
+// A temporary account must replace its password before opening the workspace.
 export function PasswordForm({ session }: { session: Session }) {
   const action = useAction();
   const [mismatch, setMismatch] = useState(false);
@@ -80,11 +82,13 @@ function EmployeeForm({ csrf, employee, people, close, saved }: {
   csrf: string; employee?: Employee; people: Employee[]; close: () => void; saved: (name: string) => void;
 }) {
   const [level, setLevel] = useState(employee?.designation ?? "MR");
+  // Match the backend reporting hierarchy when listing possible managers.
   const managers = people.filter(p => p.enabled && (p.designation === "RSM" || (level === "MR" && p.designation === "ASM")));
   const action = useAction();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    // A regional manager can be at the top of the hierarchy and have no manager.
     const managerId = form.get("managerId");
     const temporaryPassword = form.get("temporaryPassword");
     void action.run(async () => {

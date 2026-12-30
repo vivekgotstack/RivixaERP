@@ -1,3 +1,4 @@
+// Define login, logout, access rules and session invalidation for the ERP.
 package com.rivixa.erp.identity;
 
 import jakarta.servlet.FilterChain;
@@ -27,6 +28,7 @@ class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    // Keep the access version captured at login for comparison with the current database row.
     private static final class Employee extends User {
         final int version;
         final boolean temporary;
@@ -40,6 +42,7 @@ class SecurityConfig {
     }
 
     @Bean
+    // Spring uses this lookup during login, then compares the submitted password to its hash.
     UserDetailsService accounts(JdbcClient db) {
         return username -> db.sql("""
                 select password_hash, enabled, administrator, must_change_password, access_version
@@ -54,6 +57,7 @@ class SecurityConfig {
     SecurityFilterChain security(HttpSecurity http, JdbcClient db) throws Exception {
         return http
                 .addFilterBefore(new AccessCheck(db), AuthorizationFilter.class)
+                // Check the admin-only routes before the broader rule for signed-in employees.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/session", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/api/employees", "/api/employees/**").hasRole("ADMIN")
@@ -93,6 +97,7 @@ class SecurityConfig {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     return;
                 }
+                // A new employee may view their profile and replace their temporary password before using the ERP.
                 if (employee.temporary && !path.equals("/api/password") && !path.equals("/api/session")) {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     return;

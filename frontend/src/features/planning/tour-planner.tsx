@@ -1,3 +1,4 @@
+// Plan a month of field work and let managers review submissions.
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, RefreshCw, Send, Trash2 } from "lucide-react";
 import { failureMessage, type Customer, type Session } from "../field/api";
@@ -21,6 +22,7 @@ export function TourPlanner({ session, selected, openDay, customers }: {
   const first = month + "-01";
   const nextMonth = shiftDay(first, 31).slice(0, 7) + "-01";
   const days = Number(shiftDay(nextMonth, -1).slice(-2));
+  // Convert Sunday-first JS weekdays to the Monday-first calendar grid.
   const offset = (new Date(first).getUTCDay() + 6) % 7;
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export function TourPlanner({ session, selected, openDay, customers }: {
     return () => controller.abort();
   }, [month, refresh]);
 
+  // Ask before abandoning an unsaved day. Keep the current plan when moving inside its month.
   function select(value: string) {
     if (dirty && value !== date && !window.confirm("Discard unsaved changes to this day?")) return;
     if (value !== date) setDirty(false);
@@ -42,6 +45,7 @@ export function TourPlanner({ session, selected, openDay, customers }: {
     setDate(value);
   }
 
+  // Saving one day sends the complete month and its current version to Spring.
   async function save(changes: TourDay[], submit = false) {
     if (!plan || busy) return;
     setBusy(true);
@@ -170,6 +174,7 @@ function describe(day: TourDay) {
   return [workTypes[day.workType], day.town, day.jointWith && "with " + day.jointWith, day.customerIds.length ? day.customerIds.length + " planned visits" : ""].filter(Boolean).join(" · ");
 }
 
+// Only submitted plans from direct reports appear in this review list.
 export function Approvals({ csrf }: { csrf: string }) {
   const [items, setItems] = useState<Plan[]>();
   const [refresh, setRefresh] = useState(0);

@@ -1,3 +1,4 @@
+// Manage employee accounts, reporting lines and password changes.
 package com.rivixa.erp.identity;
 
 import jakarta.servlet.http.HttpSession;
@@ -32,6 +33,7 @@ class EmployeeController {
         this.clock = clock;
     }
 
+    // Run once on startup for an empty production database. Never promote an existing account.
     @Bean
     @Profile("prod")
     ApplicationRunner firstAdministrator(Environment env) {
@@ -46,6 +48,7 @@ class EmployeeController {
         };
     }
 
+    // These are the only account details the employee list can return. Keep password hashes out.
     record Person(String username, String displayName, String designation, String division, String territory,
                   String managerId, boolean enabled, boolean administrator, boolean mustChangePassword, int accessVersion) {}
     record NewPerson(@NotBlank @Pattern(regexp = "[a-z0-9][a-z0-9._-]{2,63}") String username,
@@ -81,6 +84,7 @@ class EmployeeController {
         }
     }
 
+    // The admin sends the last access version. A reset or reassignment also revokes old sessions.
     @PutMapping("/api/employees/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -104,6 +108,7 @@ class EmployeeController {
         if (count != 1) throw changed();
     }
 
+    // Employees can change only their own password and must sign in again afterward.
     @PostMapping("/api/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void changePassword(Principal user, HttpSession session, @Valid @RequestBody Password input) {
@@ -119,6 +124,7 @@ class EmployeeController {
         session.invalidate();
     }
 
+    // Lock the proposed manager while checking the reporting hierarchy.
     private String manager(String level, String id) {
         if (level.equals("RSM") && (id == null || id.isBlank())) return null;
         if (id == null || id.isBlank()) throw invalid("Select a reporting manager.");
@@ -129,6 +135,7 @@ class EmployeeController {
         throw invalid("Choose a manager above this employee's level.");
     }
 
+    // BCrypt limits input by bytes, which matters for passwords containing multibyte characters.
     private String hash(String raw) {
         if (raw.isBlank() || raw.length() < 12 || raw.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw invalid("Use at least 12 characters and no more than 72 UTF-8 bytes.");

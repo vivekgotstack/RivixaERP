@@ -1,3 +1,4 @@
+// Handle expense and leave forms, monthly expense submission and approval requests.
 package com.rivixa.erp.requests;
 
 import jakarta.validation.Valid;
@@ -36,6 +37,7 @@ class RequestController {
         service.save(user.getName(), edit);
     }
 
+    // For bulk submission the server needs only IDs and versions. Amounts stay in the database.
     record Draft(@NotNull @Positive Long id, @NotNull @Positive Integer version) {}
     record Batch(@NotNull java.time.YearMonth month, @NotEmpty @Size(max = 500) List<@Valid @NotNull Draft> drafts) {}
 
@@ -45,6 +47,7 @@ class RequestController {
         service.submitExpenses(user.getName(), batch);
     }
 
+    // Only an unchanged draft owned by the caller may be discarded.
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void discard(Principal user, @PathVariable long id, @RequestParam int version) {

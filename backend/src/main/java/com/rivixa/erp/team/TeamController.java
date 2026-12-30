@@ -1,3 +1,4 @@
+// Serve team notices, visual aids and private support requests.
 package com.rivixa.erp.team;
 
 import jakarta.validation.Valid;
@@ -33,6 +34,7 @@ class TeamController {
                    @NotBlank @Size(max = 1500) String body) {}
     record Answer(@NotBlank @Size(max = 1000) String reply) {}
 
+    // Notices flow down from the manager. Support tickets flow up to the manager. Authors see their own posts.
     private static final String SCOPE = """
             (p.author = :viewer
               or (p.kind = 'SUPPORT' and e.manager_id = :viewer)
@@ -70,6 +72,7 @@ class TeamController {
         }
     }
 
+    // Validate and build the preview before inserting either image, avoiding half-saved slides.
     @PostMapping(value = "/aids", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void upload(Principal user, @RequestParam String title, @RequestParam MultipartFile image) throws IOException {
@@ -85,6 +88,7 @@ class TeamController {
                 """).params(user.getName(), title.strip(), preview.originalType(), original, preview.thumbnail()).update();
     }
 
+    // Reuse the feed permissions when someone requests a slide by ID.
     @GetMapping("/aids/{id}")
     ResponseEntity<byte[]> image(Principal user, @PathVariable long id,
                                  @RequestParam(defaultValue = "false") boolean preview) {

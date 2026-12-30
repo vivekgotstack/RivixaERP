@@ -1,3 +1,4 @@
+# Verify each container, the PostgreSQL workflows and the Next.js production build.
 name: Verify Rivixa
 on: [push, pull_request]
 permissions:
@@ -12,6 +13,7 @@ jobs:
         service: [backend, media-service]
     steps:
       - uses: actions/checkout@v4
+      # Use a non-default port to catch broken container host or port binding.
       - name: Build and check the service on a custom port
         run: |
           docker build -t rivixa-check ${{ matrix.service }}
@@ -54,6 +56,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      # Exercise a real upload, then stop the media service and confirm the ERP keeps serving reports.
       - run: node scripts/verify-media.mjs
 
   frontend:

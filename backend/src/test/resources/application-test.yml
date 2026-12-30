@@ -1,3 +1,4 @@
+# Run tests in isolated H2 by default. CI points these variables at a disposable PostgreSQL service.
 spring:
   datasource:
     url: ${RIVIXA_TEST_DB_URL:jdbc:h2:mem:rivixa;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}

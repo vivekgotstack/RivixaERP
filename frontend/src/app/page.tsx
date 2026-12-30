@@ -1,3 +1,4 @@
+// Choose the login form, password setup or signed-in workspace based on the server session.
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -18,6 +19,7 @@ export default function Home() {
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    // A sleeping demo server can take time to start. Retry the read while the page stays open.
     async function connect(attempt: number) {
       try {
         const result = await api.session(controller.signal);
@@ -39,6 +41,7 @@ export default function Home() {
     setBusy(true);
     setError("");
     try {
+      // Spring changes the session at login. Fetch the new CSRF token before making any edits.
       await api.login(session.csrf, String(data.get("username")).trim(), String(data.get("password")));
       setSession(await api.session());
     } catch (cause) {
@@ -118,6 +121,7 @@ export default function Home() {
   );
 }
 
+// Draw the background with SVG so it scales without an extra image download.
 function Helix() {
   const rungs = Array.from({ length: 95 }, (_, i) => {
     const phase = i * 0.155;

@@ -1,3 +1,4 @@
+// Test approvals, team access, monthly reports and the media failure path.
 package com.rivixa.erp;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -77,6 +78,7 @@ class OperationsApiTest {
 
     @Test
     // Each HTTP request must finish its own transaction before the retry observes the database.
+    // Use a real commit boundary to check that one stale expense rolls back the whole batch.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void monthlySubmissionRollsBackIfAnyDraftIsStale() throws Exception {
         var day = LocalDate.now(clock);

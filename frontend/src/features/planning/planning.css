@@ -1,4 +1,6 @@
+/* Arrange the tour calendar and the selected day’s form side by side on wide screens. */
 .tour-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(232px, 1fr); gap: 24px; padding: 0 26px 26px; }
+/* One column per weekday keeps the labels and selectable dates aligned. */
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; align-content: start; }
 .month-grid > span { color: var(--muted); text-align: center; font-size: 12px; padding-block: 6px; }
 .month-grid button { display: grid; justify-items: center; align-content: center; gap: 3px; border-radius: 10px; background: var(--paper); min-height: 58px; font-weight: 550; }
