@@ -32,13 +32,21 @@ $env:SPRING_PROFILES_ACTIVE = 'local'
 
 The database uses a named volume and listens only on 127.0.0.1 port 55432. Use a separate database for testing. To return to the in-memory demo, clear the profile setting or use a fresh terminal.
 
+## Render and Vercel
+
+Use a Docker web service on Render with root `backend`, Dockerfile path `./Dockerfile`, build context `.` and health check `/actuator/health`. Leave Docker Command empty. Both images listen on `0.0.0.0` using Render's `PORT` or 10000.
+
+- **Production** is the backend image default. Set `RIVIXA_DB_URL=jdbc:postgresql://HOST:5432/DATABASE`, `RIVIXA_DB_USER` and `RIVIXA_DB_PASSWORD` from your PostgreSQL database. Use the internal host for a Render database in the same region and workspace. For a new database set `RIVIXA_BOOTSTRAP_PASSWORD` to a unique temporary password of at least 12 characters and at most 72 UTF-8 bytes. Change it at first login as `admin`, then remove the variable.
+- **Disposable demo** requires only `SPRING_PROFILES_ACTIVE=demo`. Anyone with the URL can use the demo accounts. Data resets on restart. Never enter real records or attach production secrets to this service.
+- **Vercel** needs `RIVIXA_API_URL=https://YOUR-ERP-SERVICE.onrender.com` without a trailing slash or `/api`. Redeploy the frontend after setting it. Keep database and media credentials off Vercel.
+- **Visual aid uploads** require a second Docker service with root `media-service` and the same path and context. Prefer a private service in the same region and workspace. Set a shared, randomly generated `RIVIXA_MEDIA_TOKEN` on both services. Set `RIVIXA_MEDIA_URL=http://INTERNAL-HOST:10000` on the ERP using the media service's internal host and port. For a public demo on two free web services use the media service's HTTPS URL instead. Free services may need to wake up before an upload succeeds. Leave both media variables unset to run the ERP without uploads.
+
 ## Application boundaries
 
 - The browser uses the same-origin Next.js `/api` proxy. The ERP authenticates the employee and checks session, CSRF, role and team membership. The client never receives the media credential.
 - For a new visual aid, the ERP sends the uploaded bytes to the private `POST /internal/v1/previews` endpoint. The media service accepts PNG and JPEG up to 1 MB and 12 megapixels. It limits concurrent decoding and returns image details plus a JPEG thumbnail. It has no database access.
 - A successful upload stores the original and preview together in one ERP record. The ERP serves stored slides directly. Older slides without thumbnails fall back to their original. If processing is unavailable, uploads return HTTP 503 and leave no partial record. Existing slides, reports, approvals and logins continue to work.
-- For separate deployments set the same private `RIVIXA_MEDIA_TOKEN` on both Java services and `RIVIXA_MEDIA_URL` on the ERP. Set `RIVIXA_API_URL` for the Next.js upstream before building. Defaults assume loopback. Keep media private. Only publish the frontend over HTTPS.
-- For real data, use the `prod` profile and set `RIVIXA_DB_URL` (JDBC), `RIVIXA_DB_USER` and `RIVIXA_DB_PASSWORD`. On a completely empty employee table, provide a strong temporary `RIVIXA_BOOTSTRAP_PASSWORD` for the initial `admin` account. Sign in over HTTPS, change the password and remove the bootstrap variable. The bootstrap never promotes an existing employee. Existing installations without an administrator need a deliberate administrator assignment by the database owner.
+- Outside Docker, set `SPRING_PROFILES_ACTIVE=prod` for real data. The bootstrap never promotes an existing employee. Existing installations without an administrator need a deliberate administrator assignment by the database owner.
 
 ## Where to change things
 
